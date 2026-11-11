@@ -574,6 +574,7 @@ public:
     const float lc = 10.0;
     BiquadFilter<float> lpf(lc, FS/2, LowPass);
     float *tbuf = (float *)malloc(RAWSIZE*(NBUF+1)*sizeof(float));
+    size_t tidx = 0;
 
     for (;;)
       {
@@ -587,6 +588,21 @@ public:
 	x.push_back(sig_in);
 	e = reduceline.process(x.back(), x.front(), &tmp, 0.01);
 	dbuf[didx] = e;
+
+	// Ad-Hoc "burst" check
+	// The most "burst" type noises have strong 5-10kHz components.
+	// Check is done by applying 5500Hz high pass 4-th biquad filter
+	// and demodulate the result with abs + 10Hz low pass filter.
+	if (burst_level > 0)
+	  {
+	    float out = hpf.process(e);
+	    out = hpf2.process(out);
+	    out = lpf.process(fabsf(out));
+	    tbuf[tidx++] = out;
+	    if (tidx == RAWSIZE*(NBUF+1))
+	      tidx = 0;
+	  }
+
 	if (++didx == DNUM)
 	  {
 	    didx = 0;
@@ -623,27 +639,17 @@ public:
 		    repo_buf[repo_cur][repo_index] = repo;
 		    if (++repo_index == NBUF)
 		      {
-			// Ad-Hoc "burst" check
-			// The most "burst" type noises have strong 5-10kHz components.
-			// Chech is done by applying 5500Hz high pass 4-th biquad filter
-			// and demodulate the result with abs + 10Hz low pass filter.
 			if (burst_level > 0)
 			  {
-			    float *rbuf = &raw_buf[~raw_cur & 1][0];
 			    size_t size = RAWSIZE*(NBUF+1);
 			    float sum = 0;
 			    for (size_t i = 0; i < size; ++i)
-			      {
-				float out = hpf.process(rbuf[i]);
-				out = hpf2.process(out);
-				out = lpf.process(fabsf(out));
-				tbuf[i] = out;
-				sum += lpf.process(out);
-			      }
+			      sum += tbuf[i];
 
 			    float th = std::min((sum / size)*burst_ratio, burst_level);
 			    size_t bsize = burst_size(tbuf, size, th);
-			    //std::cout << "bsize " << bsize << " lev " << sum/size << " th " << th << std::endl;
+			    if (print_info)
+			      std::cout << "burst size " << bsize << " lev " << sum/size << " th " << th << std::endl;
 			    // Skip if burst >= 0.25sec
 			    if (bsize < FS/2/4)
 			      repo_recorded = writeRepo(repo_buf[repo_cur]);
