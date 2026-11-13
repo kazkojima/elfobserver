@@ -997,7 +997,7 @@ int main(int argc, char **argv)
 
       if (((uint32_t *)vbuf)[1] == TS_RESET)
 	{
-	  raw_index = 0;
+	  // Maybe some discontiguous data. Not a big deal on second thought.
 	  //std::cout << "got reset packet" << std::endl;
 	  continue;
 	}
