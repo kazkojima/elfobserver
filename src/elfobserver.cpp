@@ -511,6 +511,9 @@ bool writeRepo(struct report *r)
 	  std::cout << std::endl;
 	}
     }
+  // Don't record if the buffer is marked as broken.
+  if (raw_time[~raw_cur & 1] == TS_RESET)
+    recorded = false;
   if (recorded)
     {
       // Write repo buf to file like as
@@ -997,7 +1000,11 @@ int main(int argc, char **argv)
 
       if (((uint32_t *)vbuf)[1] == TS_RESET)
 	{
-	  // Maybe some discontiguous data. Not a big deal on second thought.
+	  // Mark the raw buffer as broken.
+	  if (raw_index < RAWSIZE*NBUF)
+	    raw_time[raw_cur] = TS_RESET;
+	  else
+	    raw_time[~raw_cur & 1] = TS_RESET;
 	  //std::cout << "got reset packet" << std::endl;
 	  continue;
 	}
