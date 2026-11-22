@@ -30,6 +30,13 @@ title_string = None
 marking = False
 accum = False
 cmap = 'plasma'
+
+alpha_start = 2300
+alpha_step = 1
+time_step = 0.01
+qpd_start = 0.7
+qpd_end = 1.2
+
 for i in range(1,len(sys.argv)):
     argstr = sys.argv[i]
     if argstr.startswith('--title='):
@@ -63,16 +70,23 @@ if h5file == None:
 h5file = h5py.File(h5file, "r")
 dset = h5file['/qpddataset']
 darray = dset[:]
-darray = darray[:-50,:]
-tend = darray.shape[0] * 0.01
+fadeout = int((qpd_end - qpd_start) / time_step)
+darray = darray[:-fadeout,:]
+tend = darray.shape[0] * time_step
 na = darray.T / np.max(darray)
+alpha_end = alpha_start + darray.shape[1]*alpha_step
+
 if accum:
     #la0 = np.sum(na, axis=0)
     #y0 = la0 / np.max(la0)
-    # If 2500 curve starts ~0.04 sec early to 2300 curve, two curves looks to be close.
+    # If 2500 curve starts ~0.04 sec early to 2300 curve, two curves looks to be close at
+    # the interval [0.7, 1.2].  (0.7+1.2)/2*((2500/2300)^0.5-1) = 0.04044...
     # -0.04 sec = -4 ticks and -4/(2500-2300) = -0.02
     # This slanted sum makes the peaks a little sharper.
-    la = slsum(na, -0.02)
+    sl_ticks = (qpd_start+qpd_end)/2 * ((alpha_end/alpha_start)**0.5-1)
+    sl = -(sl_ticks/time_step) / (alpha_end-alpha_start)
+    #print(sl)
+    la = slsum(na, sl)
     y = la / np.max(la)
     x = np.arange(0, tend, 0.01)
     plt.plot(x, y, label="slanted sum")
@@ -80,11 +94,11 @@ if accum:
     #plt.legend()
     plt.ylabel('mag')
 else:
-    im = plt.imshow(na, origin='lower', extent=[0, tend, 2300, 2500], aspect='auto', cmap=cmap)
+    im = plt.imshow(na, origin='lower', extent=[0, tend, alpha_start, alpha_end], aspect='auto', cmap=cmap)
     if marking:
         max_row, max_col = np.unravel_index(np.argmax(na), na.shape)
         max_x = (max_col / na.shape[1]) * tend
-        max_y = max_row + 2300
+        max_y = max_row + alpha_start
         plt.scatter(max_x, max_y, color="white", marker="x", s=30, linewidths=1, label="")
         plt.colorbar(im)
         plt.ylabel('curve coeff')
