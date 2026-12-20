@@ -328,8 +328,17 @@ int main(int argc, char **argv)
 	  else
 	    {
 	      iwavFile.read(reinterpret_cast<char*>(&wavfmt), sizeof(wav_fmt));
-	      char trash[sizeof(wav_fmt_extensible)-sizeof(wav_fmt)];
-	      iwavFile.read(trash, sizeof(trash));
+	      char ext[sizeof(wav_fmt_extensible)-sizeof(wav_fmt)];
+	      uint8_t uuid[20] = { // IEEE float
+		0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00,
+		0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71 };
+	      iwavFile.read(ext, sizeof(ext));
+	      if (0 != memcmp(ext+2, uuid, sizeof(uuid)))
+		{
+		  std::cout << "wav fmt should be IEEE float" << std::endl;
+		  iwavFile.close();
+		  return EXIT_FAILURE;
+		}
 	    }
 	  if (!(wavfmt.AudioFormat == 3  // 3=LE float
 		|| (chunksize == sizeof(wav_fmt_extensible)
