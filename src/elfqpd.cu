@@ -89,6 +89,22 @@ typedef struct __attribute__((packed)) WAV_FMT_SUBCHUNK {
   uint16_t cbSize = 0;
 } wav_fmt;
 
+typedef struct __attribute__((packed)) WAV_FMT_EXTENSIBLE_SUBCHUNK {
+  uint16_t AudioFormat = 0xfffe;  // 0xfffe=extensible
+  uint16_t NumOfChan = 1;   // 1=Mono 2=Sterio
+  uint32_t SamplesPerSec = FS;  // Sampling Frequency in Hz
+  uint32_t bytesPerSec = FS * 4; // bytes per second
+  uint16_t blockAlign = 4;          // 2=16-bit mono, 4=16-bit stereo
+  uint16_t bitsPerSample = 32;      // Number of bits per sample
+  uint16_t cbSize = 0;
+  union {
+    uint16_t ValidBitsPerSample;
+    uint16_t SamplesPerBlock;
+    uint16_t Reserved;
+  }  Samples;
+  uint8_t SubFormat[20];
+} wav_fmt_extensible;
+
 // quadratic phase detector
 
 const int SHIFT = FS/100;
@@ -300,16 +316,24 @@ int main(int argc, char **argv)
       if (memcmp(subchunk.SubChunkID, "fmt ", 4)  == 0)
 	{
 	  chunksize = subchunk.SubChunkSize;
-#if 1
-	  if (chunksize != sizeof(wav_fmt) && chunksize != sizeof(wav_fmt) - 2)
+	  if (chunksize != sizeof(wav_fmt) && chunksize != sizeof(wav_fmt) - 2
+	      && chunksize != sizeof(wav_fmt_extensible))
 	    {
 	      std::cout << "unknown fmt chunk size " << chunksize << std::endl;
 	      iwavFile.close();
 	      return EXIT_FAILURE;
 	    }
-#endif
-	  iwavFile.read(reinterpret_cast<char*>(&wavfmt), chunksize);
-	  if (wavfmt.AudioFormat != 3  // 3=LE float
+	  if (chunksize != sizeof(wav_fmt_extensible))
+	    iwavFile.read(reinterpret_cast<char*>(&wavfmt), chunksize);
+	  else
+	    {
+	      iwavFile.read(reinterpret_cast<char*>(&wavfmt), sizeof(wav_fmt));
+	      char trash[sizeof(wav_fmt_extensible)-sizeof(wav_fmt)];
+	      iwavFile.read(trash, sizeof(trash));
+	    }
+	  if (!(wavfmt.AudioFormat == 3  // 3=LE float
+		|| (chunksize == sizeof(wav_fmt_extensible)
+		    && wavfmt.AudioFormat == 0xfffe))
 	      || wavfmt.NumOfChan != 1   // 1=Mono 2=Sterio
 	      || wavfmt.SamplesPerSec != FS  // Sampling Frequency in Hz
 	      || wavfmt.bytesPerSec != FS * 4 // bytes per second
